@@ -1,17 +1,48 @@
-const request = require('request')
+const forecast = async (latitude, longitude, callback) => {
+    const url = new URL(
+        'https://api.open-meteo.com/v1/forecast'
+    )
 
-const forecast = (latitude, longitude, callback) => {
-    const url =  'https://api.darksky.net/forecast/27082a2818a3626f9e1395ab536742d0/'+ latitude + ',' + longitude
-    request({ url, json: true }, (error, { body }) => {
-        if (error) {
-            callback('Unable to connect to weather service!', undefined)
-        } else if (body.error) {
-            callback('Unable to find location', undefined)
-        } else {
-               
-            callback(undefined, body.daily.data[0].summary + ' It is currently ' + body.currently.temperature + ' degress out. The high today is ' + body.daily.data[0].temperatureHigh + ' with a low of ' + body.daily.data[0].temperatureLow + '. There is a ' + body.currently.precipProbability + '% chance of rain.')
+    url.searchParams.set('latitude', latitude)
+    url.searchParams.set('longitude', longitude)
+    url.searchParams.set('current', 'temperature_2m')
+    url.searchParams.set('daily',
+        'temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+    )
+    url.searchParams.set('timezone', 'auto')
+    url.searchParams.set('forecast_days', '1')
+
+    let body
+
+    try {
+        const response = await fetch(url, {
+            signal: AbortSignal.timeout(10000)
+        })
+
+        if (!response.ok) {
+            throw new Error('HTTP error')
         }
-    })
+
+        body = await response.json()
+    } catch (error) {
+        return callback('Unable to connect to weather service!')
+    }
+
+    if (!body.current || !body.daily) {
+        return callback('Unable to retrieve weather information.')
+    }
+
+    const temperature = body.current.temperature_2m
+    const high = body.daily.temperature_2m_max[0]
+    const low = body.daily.temperature_2m_min[0]
+    const rain = body.daily.precipitation_probability_max[0]
+
+    callback(undefined,
+        `It is currently ${temperature}°C. ` +
+        `The high today is ${high}°C, ` +
+        `with a low of ${low}°C. ` +
+        `Today's maximum precipitation probability is ${rain}%.`
+    )
 }
 
 module.exports = forecast
